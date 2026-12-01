@@ -8,7 +8,7 @@ class Product(models.Model):
     price = models.DecimalField(max_digits=12,decimal_places=2)
     description = models.CharField( max_length=500)
     is_available = models.BooleanField(default=True)
-    created_at = models.DateField(auto_now = True)
+    created_at = models.DateField(auto_now_add = True)
     seller = models.ForeignKey(User, on_delete=models.CASCADE, related_name='products')
     category = models.ForeignKey('Category', on_delete=models.CASCADE, null=True, blank=True)
     city = models.ForeignKey('City', on_delete=models.CASCADE, null=True, blank=True)

@@ -16,11 +16,14 @@ class User(AbstractUser):
 class Rating(models.Model):
     reviewer_id = models.ForeignKey(User,on_delete=models.CASCADE,related_name = "ratings_given")
     seller_id = models.ForeignKey(User,on_delete=models.CASCADE,related_name = "ratings_received")
-    score = models.PositiveIntegerField(validators = [MinValueValidator(1),MaxValueValidator(5)], default=0)
+    score = models.PositiveIntegerField(validators = [MinValueValidator(1),MaxValueValidator(5)])
     comment = models.TextField(blank = True, null= True)
     created = models.DateField(auto_now_add=True)
     updated = models.DateField(auto_now=True)
-    
+    class Meta : 
+        constraints = [
+            models.UniqueConstraint(fields=['reviewer_id','seller_id'],name='one_rating_per_reviewer_seller')
+        ]
     def __str__(self):
         return f"Rating by {self.reviewer_id.username} for {self.seller_id.username}: {self.score} stars"
 

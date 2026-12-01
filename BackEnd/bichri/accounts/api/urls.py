@@ -1,8 +1,16 @@
 from django.urls import path
-from .views import ListUserByRatingAV, RatingListAV, UserListAV
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from .views import ListUserByRatingAV, RatingListAV, UserListAV,RegisterAV,MeAV
 
 urlpatterns = [
     path('list/',UserListAV.as_view(),name = 'user-list'),
     path('ratings/',RatingListAV.as_view(),name = 'rating-list'),
     path('ratings/<int:rating>/', ListUserByRatingAV.as_view(), name='list-users-by-rating'),
+
+    # Authentication :
+    path('register/', RegisterAV.as_view(),name='register'),
+    path('login/', TokenObtainPairView.as_view(),name='login'),
+    path('token/refresh/',TokenRefreshView.as_view(),name='token-refresh'),
+    path('me/',MeAV.as_view(),name='me'),
+
 ]
