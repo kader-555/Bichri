@@ -20,7 +20,10 @@ class Rating(models.Model):
     comment = models.TextField(blank = True, null= True)
     created = models.DateField(auto_now_add=True)
     updated = models.DateField(auto_now=True)
-    
+    class Meta : 
+        constraints = [
+            models.UniqueConstraint(fields=['reviewer_id','seller_id'],name='one_rating_per_reviewer_seller')
+        ]
     def __str__(self):
         return f"Rating by {self.reviewer_id.username} for {self.seller_id.username}: {self.score} stars"
 

@@ -1,21 +1,31 @@
-from django.shortcuts import render
-from ..models import Product,Category, City 
-from rest_framework import status,generics,mixins,permissions
+from django.shortcuts import render, get_object_or_404
+from ..models import Product,Category, City, ProductImage
+from rest_framework import status,generics,mixins,permissions,filters
+from rest_framework.exceptions import PermissionDenied
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .serializers import ProductSerializer,CategorySerializer, CitySerializer
-from .permissions import IsSellerOrReadOnly
-
-
+from .serializers import ProductSerializer,CategorySerializer, CitySerializer, ProductImageSerializer
+from .permissions import IsSellerOrReadOnly, IsImageOwner
+from .filters import ProductFilter
+from .pagination import ProductPagination
 # Product 
 class ProductAV(
     mixins.ListModelMixin,
     mixins.CreateModelMixin,
     generics.GenericAPIView
 ):
-    queryset = Product.objects.all()
+    queryset = Product.objects.select_related('seller', 'category', 'city') \
+                              .prefetch_related('images', 'seller__ratings_given', 'seller__ratings_received')
     serializer_class = ProductSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    # search / filter / sort / pages
+    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filterset_class = ProductFilter
+    search_fields = ['title', 'description']
+    ordering_fields = ['price', 'created_at']
+    ordering = ['-id']
+    pagination_class = ProductPagination
 
     def perform_create(self, serializer):
         serializer.save(seller=self.request.user)
@@ -27,7 +37,8 @@ class ProductAV(
 
 # Product Detail
 class ProductDetailAV(generics.RetrieveUpdateDestroyAPIView):
-    queryset = Product.objects.all()
+    queryset = Product.objects.select_related('seller', 'category', 'city') \
+                              .prefetch_related('images', 'seller__ratings_given', 'seller__ratings_received')
     serializer_class = ProductSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsSellerOrReadOnly]
 
@@ -58,3 +69,22 @@ class CategoryListAV(generics.ListAPIView):
 class CityListAV(generics.ListAPIView):
     queryset = City.objects.all()
     serializer_class = CitySerializer
+
+# Add an image to a product (seller only) 
+
+class ProductImageCreateAV(generics.CreateAPIView):
+    serializer_class = ProductImageSerializer 
+    permission_classes = [permissions.IsAuthenticated]
+
+    def perform_create(self,serializer):
+        product = get_object_or_404(Product,pk  = self.kwargs['pk'])
+
+        if product.seller != self.request.user : 
+            raise PermissionDenied("You can only add images to your own products.")
+        serializer.save(product=product)
+
+
+# Delete an image (seller only)
+class ProductImageDeleteAV(generics.DestroyAPIView):
+    queryset = ProductImage.objects.all()
+    permission_classes = [permissions.IsAuthenticated, IsImageOwner]
