@@ -1,9 +1,10 @@
 from django.shortcuts import render
 from ..models import Product,Category, City 
-from rest_framework import status,generics,mixins
+from rest_framework import status,generics,mixins,permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from .serializers import ProductSerializer,CategorySerializer, CitySerializer
+from .permissions import IsSellerOrReadOnly
 
 
 # Product 
@@ -14,6 +15,11 @@ class ProductAV(
 ):
     queryset = Product.objects.all()
     serializer_class = ProductSerializer
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+
+    def perform_create(self, serializer):
+        serializer.save(seller=self.request.user)
+
     def get(self,request):
         return self.list(request)
     def post(self,request):
@@ -23,6 +29,8 @@ class ProductAV(
 class ProductDetailAV(generics.RetrieveUpdateDestroyAPIView):
     queryset = Product.objects.all()
     serializer_class = ProductSerializer
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsSellerOrReadOnly]
+
 # List Products by Category 
 class ProductListByCategoryAV(generics.ListAPIView):
     queryset = Product.objects.all()

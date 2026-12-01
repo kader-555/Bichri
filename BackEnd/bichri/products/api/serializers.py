@@ -41,6 +41,6 @@ class ProductSerializer(serializers.ModelSerializer):
         fields = '__all__'
         
     def validate_price(self,value):
-        if value < 0:
+        if value <= 0:
             raise serializers.ValidationError("Price must be greater than zero.")
         return value
