@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import CategoryListAV, ProductAV,ProductDetailAV, ProductListByCategoryAV, ProductListByCityAV,CityListAV,ProductImageCreateAV,ProductImageDeleteAV
+from .views import CategoryListAV, ProductAV,ProductDetailAV, ProductListByCategoryAV, ProductListByCityAV,CityListAV,ProductImageCreateAV,ProductImageDetailAV,ProductLikeAV
 urlpatterns = [
     path('list/', ProductAV.as_view(),name ='product-list'),
     path('<int:pk>/', ProductDetailAV.as_view(),name ='product-detail'),
@@ -8,5 +8,6 @@ urlpatterns = [
     path('categories/', CategoryListAV.as_view(), name='category-list'),
     path('cities/', CityListAV.as_view(), name='city-list'),
     path('<int:pk>/images/', ProductImageCreateAV.as_view(), name='product-image-add'),
-    path('images/<int:pk>/', ProductImageDeleteAV.as_view(), name='product-image-delete'),
+    path('images/<int:pk>/', ProductImageDetailAV.as_view(), name='product-image-detail'),
+    path('<int:pk>/like/', ProductLikeAV.as_view(), name='product-like'),
 ]

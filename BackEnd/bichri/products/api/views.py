@@ -1,14 +1,24 @@
 from django.shortcuts import render, get_object_or_404
-from ..models import Product,Category, City, ProductImage
+from django.db.models import Count, Exists, OuterRef
+from ..models import Product,Category, City, ProductImage, Like
 from rest_framework import status,generics,mixins,permissions,filters
 from rest_framework.exceptions import PermissionDenied
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .serializers import ProductSerializer,CategorySerializer, CitySerializer, ProductImageSerializer
+from .serializers import ProductSerializer,CategorySerializer, CitySerializer, ProductImageSerializer, ProductImagePositionSerializer
 from .permissions import IsSellerOrReadOnly, IsImageOwner
 from .filters import ProductFilter
 from .pagination import ProductPagination
+def with_likes(queryset, user):
+    """Add likes_total, and liked_by_me for a logged-in user, to each product."""
+    queryset = queryset.annotate(likes_total=Count('likes', distinct=True))
+    if user.is_authenticated:
+        queryset = queryset.annotate(
+            liked_by_me=Exists(Like.objects.filter(product=OuterRef('pk'), user=user))
+        )
+    return queryset
+
 # Product 
 class ProductAV(
     mixins.ListModelMixin,
@@ -27,6 +37,9 @@ class ProductAV(
     ordering = ['-id']
     pagination_class = ProductPagination
 
+    def get_queryset(self):
+        return with_likes(super().get_queryset(), self.request.user)
+
     def perform_create(self, serializer):
         serializer.save(seller=self.request.user)
 
@@ -41,6 +54,9 @@ class ProductDetailAV(generics.RetrieveUpdateDestroyAPIView):
                               .prefetch_related('images', 'seller__ratings_given', 'seller__ratings_received')
     serializer_class = ProductSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsSellerOrReadOnly]
+
+    def get_queryset(self):
+        return with_likes(super().get_queryset(), self.request.user)
 
 # List Products by Category 
 class ProductListByCategoryAV(generics.ListAPIView):
@@ -84,7 +100,36 @@ class ProductImageCreateAV(generics.CreateAPIView):
         serializer.save(product=product)
 
 
-# Delete an image (seller only)
-class ProductImageDeleteAV(generics.DestroyAPIView):
+# Change an image's position, or delete it (seller only)
+class ProductImageDetailAV(generics.UpdateAPIView, generics.DestroyAPIView):
     queryset = ProductImage.objects.all()
+    serializer_class = ProductImagePositionSerializer
     permission_classes = [permissions.IsAuthenticated, IsImageOwner]
+    http_method_names = ['patch', 'delete', 'options']
+
+
+# Like / unlike a product (logged-in users)
+class ProductLikeAV(APIView):
+    """POST likes the product, DELETE removes the like. Both return the new state."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        product = get_object_or_404(Product, pk=pk)
+        if product.seller == request.user:
+            return Response(
+                {'detail': 'لا يمكنك الإعجاب بمنتجك'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        Like.objects.get_or_create(user=request.user, product=product)
+        return Response(self._state(product, request.user))
+
+    def delete(self, request, pk):
+        product = get_object_or_404(Product, pk=pk)
+        Like.objects.filter(user=request.user, product=product).delete()
+        return Response(self._state(product, request.user))
+
+    def _state(self, product, user):
+        return {
+            'is_liked': product.likes.filter(user=user).exists(),
+            'likes_count': product.likes.count(),
+        }

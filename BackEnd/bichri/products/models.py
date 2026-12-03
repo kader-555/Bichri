@@ -33,4 +33,17 @@ class ProductImage(models.Model):
     def __str__(self):
         return f"Image for {self.product.title}"
 
-    
+
+class Like(models.Model):
+    """A user likes a product (at most once)."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='likes')
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name='likes')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'product'], name='one_like_per_user_product')
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} likes {self.product.title}"

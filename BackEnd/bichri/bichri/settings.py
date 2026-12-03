@@ -25,7 +25,15 @@ SECRET_KEY = 'django-insecure-dha3u@bj##%2f4w%b#&-egto@q#i4q^twc0t9d%dyrp9y*cu6f
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+# ---------------------------------------------------------------
+# PC_LAN_IP: your PC's address on the current Wi-Fi/LAN.
+# Change it when you move to another network (Windows: `ipconfig` -> "IPv4 Address").
+# Also add the same IP to "allowedHosts" (2 places) in the frontend angular.json.
+# Run the backend with: python manage.py runserver 0.0.0.0:8000
+# ---------------------------------------------------------------
+PC_LAN_IP = "10.10.60.209"
+
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", PC_LAN_IP]
 
 
 # Application definition
@@ -146,6 +154,7 @@ AUTH_USER_MODEL = 'accounts.User'
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:4200",
     "http://127.0.0.1:4200",
+    f"http://{PC_LAN_IP}:4200",
 ]
 
 

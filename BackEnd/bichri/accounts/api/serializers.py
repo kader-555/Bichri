@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from ..models import User,Rating
 from django.contrib.auth.password_validation import validate_password
+from products.models import Like
 # from rest_framework.response import Response
 
 class RatingSerializer(serializers.ModelSerializer):
@@ -49,8 +50,14 @@ class RegisterSerializer(serializers.ModelSerializer) :
         return value 
 
 class MeSerializer(serializers.ModelSerializer):
+    # Total likes received on all of the user's products.
+    likes_received = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         read_only_fields = ['id','username','date_joined']
         fields = ['id', 'username', 'email', 'first_name', 'last_name',
-                  'phone_number', 'whatsapp_number', 'date_joined', 'image']
+                  'phone_number', 'whatsapp_number', 'date_joined', 'image', 'likes_received']
+
+    def get_likes_received(self, obj):
+        return Like.objects.filter(product__seller=obj).count()
