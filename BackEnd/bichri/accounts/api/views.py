@@ -1,9 +1,10 @@
 from django.shortcuts import render
-from .serializers import RatingSerializer, UserSerializer, RegisterSerializer, MeSerializer
+from .serializers import RatingSerializer, UserSerializer, RegisterSerializer, MeSerializer, ChangePasswordSerializer
 from ..models import Rating, User 
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework import generics, permissions
+from rest_framework import generics, permissions, status
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 
 
 class UserListAV(APIView):
@@ -35,6 +36,8 @@ class RegisterAV(generics.CreateAPIView):
 
 class MeAV(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    # JSON for the profile fields, multipart for the image upload.
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get(self,request):
         serializer = MeSerializer(request.user, context={'request' : request})
@@ -45,3 +48,14 @@ class MeAV(APIView):
         serializer.is_valid(raise_exception = True)
         serializer.save()
         return Response(serializer.data)
+
+
+class ChangePasswordAV(APIView):
+    """POST /accounts/me/password/ {old_password, new_password}."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        serializer = ChangePasswordSerializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response({'detail': 'تم تغيير كلمة المرور بنجاح.'}, status=status.HTTP_200_OK)

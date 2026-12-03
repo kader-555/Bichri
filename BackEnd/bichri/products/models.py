@@ -18,8 +18,26 @@ class Product(models.Model):
 class Category(models.Model):
     name = models.CharField(max_length=200)
     parent_id = models.ForeignKey('self', on_delete=models.CASCADE, null=True, blank=True)
+    icon = models.CharField(
+        max_length=50, blank=True, default='',
+        help_text="Bootstrap Icons name without the 'bi-' prefix, e.g. car-front",
+    )
     def __str__(self):
         return self.name
+
+    @staticmethod
+    def ids_with_descendants(category_id):
+        """The given category id plus the ids of all its subcategories (any depth)."""
+        children = {}
+        for cid, parent in Category.objects.values_list('id', 'parent_id'):
+            children.setdefault(parent, []).append(cid)
+        ids, stack = set(), [int(category_id)]
+        while stack:
+            cid = stack.pop()
+            if cid not in ids:
+                ids.add(cid)
+                stack.extend(children.get(cid, []))
+        return ids
 
 class City(models.Model):
     name = models.CharField(unique = True, max_length=200)

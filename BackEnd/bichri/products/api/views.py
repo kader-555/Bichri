@@ -65,7 +65,7 @@ class ProductListByCategoryAV(generics.ListAPIView):
     serializer_class = ProductSerializer 
     def get_queryset(self):
         category_id = self.kwargs['category_id']
-        return Product.objects.filter(category_id = category_id)
+        return Product.objects.filter(category_id__in=Category.ids_with_descendants(category_id))
 
 # List Products by City 
 class ProductListByCityAV(generics.ListAPIView):
