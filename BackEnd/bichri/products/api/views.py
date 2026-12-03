@@ -1,5 +1,6 @@
+import math
 from django.shortcuts import render, get_object_or_404
-from django.db.models import Count, Exists, OuterRef
+from django.db.models import Count, Exists, OuterRef, Min, Max
 from ..models import Product,Category, City, ProductImage, Like
 from rest_framework import status,generics,mixins,permissions,filters
 from rest_framework.exceptions import PermissionDenied
@@ -133,3 +134,13 @@ class ProductLikeAV(APIView):
             'is_liked': product.likes.filter(user=user).exists(),
             'likes_count': product.likes.count(),
         }
+
+
+# Lowest / highest product price, for the price slider
+class PriceRangeAV(APIView):
+    def get(self, request):
+        result = Product.objects.aggregate(min=Min('price'), max=Max('price'))
+        return Response({
+            'min': math.floor(result['min'] or 0),
+            'max': math.ceil(result['max'] or 0),
+        })
