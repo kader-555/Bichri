@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "products",
     "rest_framework",
     'accounts',
+    'promotions',
     "corsheaders",
     "rest_framework_simplejwt",
     "django_filters",

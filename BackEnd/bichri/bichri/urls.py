@@ -24,6 +24,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('products/',include('products.api.urls')),
     path('accounts/',include('accounts.api.urls')),
+    path('promotions/', include('promotions.api.urls')),
     path("api-auth/", include("rest_framework.urls"))
 ]
 if settings.DEBUG:
