@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 from pathlib import Path
+import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,10 +21,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-dha3u@bj##%2f4w%b#&-egto@q#i4q^twc0t9d%dyrp9y*cu6f'
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", 'django-insecure-dha3u@bj##%2f4w%b#&-egto@q#i4q^twc0t9d%dyrp9y*cu6f')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 
 # ---------------------------------------------------------------
 # PC_LAN_IP: your PC's address on the current Wi-Fi/LAN.
@@ -33,7 +34,7 @@ DEBUG = True
 # ---------------------------------------------------------------
 PC_LAN_IP = "10.10.60.209"
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", PC_LAN_IP]
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", PC_LAN_IP, "bichriproject.pythonanywhere.com"]
 
 
 # Application definition
@@ -130,6 +131,10 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+# PythonAnywhere handles HTTPS in front of Django; this tells Django the request was HTTPS
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 
 # Email
@@ -155,6 +160,7 @@ CORS_ALLOWED_ORIGINS = [
     "http://localhost:4200",
     "http://127.0.0.1:4200",
     f"http://{PC_LAN_IP}:4200",
+    "https://bichri-app.netlify.app",
 ]
 
 

@@ -36,6 +36,12 @@ class RatingSerializer(serializers.ModelSerializer):
     seller_id = serializers.PrimaryKeyRelatedField(
         queryset = User.objects.all()
     )
+    reviewer_name = serializers.SerializerMethodField()
+
+    def get_reviewer_name(self, obj):
+        # Shown under each comment. Falls back to the username when no name is set.
+        full_name = f"{obj.reviewer_id.first_name} {obj.reviewer_id.last_name}".strip()
+        return full_name or obj.reviewer_id.username
 
     class Meta:
         model = Rating
@@ -60,6 +66,20 @@ class UserSerializer(serializers.ModelSerializer):
         model = User 
         fields = ['id', 'username', 'first_name', 'last_name', 'phone_number', 'whatsapp_number', 'date_joined', 'image','ratings_given','ratings_received']
 
+
+class SellerProfileSerializer(UserSerializer):
+    """Public profile page: the usual fields plus the totals shown in the stats."""
+    likes_received = serializers.SerializerMethodField()
+    products_count = serializers.SerializerMethodField()
+
+    class Meta(UserSerializer.Meta):
+        fields = UserSerializer.Meta.fields + ['likes_received', 'products_count']
+
+    def get_likes_received(self, obj):
+        return Like.objects.filter(product__seller=obj).count()
+
+    def get_products_count(self, obj):
+        return obj.products.count()
 
 
 class RegisterSerializer(serializers.ModelSerializer) :

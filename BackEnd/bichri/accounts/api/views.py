@@ -1,5 +1,5 @@
 from django.shortcuts import render
-from .serializers import RatingSerializer, UserSerializer, RegisterSerializer, MeSerializer, ChangePasswordSerializer
+from .serializers import RatingSerializer, SellerProfileSerializer, UserSerializer, RegisterSerializer, MeSerializer, ChangePasswordSerializer
 from ..models import Rating, User 
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -28,6 +28,11 @@ class ListUserByRatingAV(APIView):
         users = User.objects.filter(ratings_received__score=rating).distinct()
         serializer = UserSerializer(users, many=True)
         return Response(serializer.data)
+
+class UserDetailAV(generics.RetrieveAPIView):
+    """GET /accounts/users/<id>/: public seller profile with its ratings."""
+    queryset = User.objects.all()
+    serializer_class = SellerProfileSerializer
 
 class RegisterAV(generics.CreateAPIView):
     serializer_class = RegisterSerializer 
