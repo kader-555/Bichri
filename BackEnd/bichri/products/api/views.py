@@ -3,14 +3,27 @@ from django.shortcuts import render, get_object_or_404
 from django.db.models import Count, Exists, OuterRef, Min, Max
 from ..models import Product,Category, City, ProductImage, Like
 from rest_framework import status,generics,mixins,permissions,filters
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .serializers import ProductSerializer,CategorySerializer, CitySerializer, ProductImageSerializer, ProductImagePositionSerializer
+from .serializers import ProductSerializer,CategorySerializer, CitySerializer, ProductImageSerializer, ProductImagePositionSerializer, MAX_IMAGES_PER_PRODUCT
 from .permissions import IsSellerOrReadOnly, IsImageOwner
 from .filters import ProductFilter
 from .pagination import ProductPagination
+
+
+def product_queryset():
+    """
+    Products with everything ProductSerializer reads, loaded in a fixed number of queries
+    (none per product): seller, category, city, images, and the seller's ratings with
+    their reviewers (for reviewer_name).
+    """
+    return Product.objects.select_related('seller', 'category', 'city').prefetch_related(
+        'images', 'seller__ratings_received__reviewer_id',
+    )
+
+
 def with_likes(queryset, user):
     """Add likes_total, and liked_by_me for a logged-in user, to each product."""
     queryset = queryset.annotate(likes_total=Count('likes', distinct=True))
@@ -20,17 +33,9 @@ def with_likes(queryset, user):
         )
     return queryset
 
-# Product 
-class ProductAV(
-    mixins.ListModelMixin,
-    mixins.CreateModelMixin,
-    generics.GenericAPIView
-):
-    queryset = Product.objects.select_related('seller', 'category', 'city') \
-                              .prefetch_related('images', 'seller__ratings_given', 'seller__ratings_received')
+class ProductListMixin:
+    """Shared by every product list: same filters, search, ordering, pages and like fields."""
     serializer_class = ProductSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
-    # search / filter / sort / pages
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_class = ProductFilter
     search_fields = ['title', 'description']
@@ -38,8 +43,22 @@ class ProductAV(
     ordering = ['-id']
     pagination_class = ProductPagination
 
+    def base_queryset(self):
+        return product_queryset()
+
     def get_queryset(self):
-        return with_likes(super().get_queryset(), self.request.user)
+        return with_likes(self.base_queryset(), self.request.user)
+
+
+# Product
+class ProductAV(
+    ProductListMixin,
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    generics.GenericAPIView
+):
+    """GET /products/list/: paginated, filtered list. POST creates a product (logged in)."""
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
 
     def perform_create(self, serializer):
         serializer.save(seller=self.request.user)
@@ -51,8 +70,7 @@ class ProductAV(
 
 # Product Detail
 class ProductDetailAV(generics.RetrieveUpdateDestroyAPIView):
-    queryset = Product.objects.select_related('seller', 'category', 'city') \
-                              .prefetch_related('images', 'seller__ratings_given', 'seller__ratings_received')
+    queryset = product_queryset()
     serializer_class = ProductSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsSellerOrReadOnly]
 
@@ -60,21 +78,25 @@ class ProductDetailAV(generics.RetrieveUpdateDestroyAPIView):
         return with_likes(super().get_queryset(), self.request.user)
 
 # List Products by Category 
-class ProductListByCategoryAV(generics.ListAPIView):
-    queryset = Product.objects.all()
-    serializer_class = ProductSerializer 
-    def get_queryset(self):
-        category_id = self.kwargs['category_id']
-        return Product.objects.filter(category_id__in=Category.ids_with_descendants(category_id))
+class ProductListByCategoryAV(ProductListMixin, generics.ListAPIView):
+    """
+    GET /products/category/<id>/: products of the category and all its subcategories.
+    Same response as /products/list/ (paginated {count, next, previous, results}) and the
+    same query params (is_available, city, min_price, max_price, search, ordering, page).
+    Not used by the frontend, which calls /products/list/?category=<id>.
+    """
+    def base_queryset(self):
+        ids = Category.ids_with_descendants(self.kwargs['category_id'])
+        return product_queryset().filter(category_id__in=ids)
 
-# List Products by City 
-class ProductListByCityAV(generics.ListAPIView):
-    queryset = Product.objects.all()
-    serializer_class = ProductSerializer
-
-    def get_queryset(self):
-        city_id = self.kwargs['city_id']
-        return Product.objects.filter(city_id=city_id)
+# List Products by City
+class ProductListByCityAV(ProductListMixin, generics.ListAPIView):
+    """
+    GET /products/city/<id>/: products of one city. Same response and query params as
+    /products/list/. Not used by the frontend, which calls /products/list/?city=<id>.
+    """
+    def base_queryset(self):
+        return product_queryset().filter(city_id=self.kwargs['city_id'])
 
 # List Categories 
 class CategoryListAV(generics.ListAPIView):
@@ -98,6 +120,8 @@ class ProductImageCreateAV(generics.CreateAPIView):
 
         if product.seller != self.request.user : 
             raise PermissionDenied("You can only add images to your own products.")
+        if product.images.count() >= MAX_IMAGES_PER_PRODUCT:
+            raise ValidationError({'image': [f'لا يمكن إضافة أكثر من {MAX_IMAGES_PER_PRODUCT} صور للمنتج.']})
         serializer.save(product=product)
 
 

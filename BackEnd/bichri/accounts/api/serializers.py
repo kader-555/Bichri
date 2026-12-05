@@ -5,6 +5,7 @@ from ..models import User,Rating
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import translation
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from products.models import Like
 
 # Profile image rules.
@@ -21,6 +22,12 @@ class PhoneNumberField(serializers.CharField):
         kwargs.setdefault('allow_null', True)
         kwargs.setdefault('allow_blank', True)
         super().__init__(**kwargs)
+
+    def run_validation(self, data=serializers.empty):
+        # CharField returns '' for blank input without calling to_internal_value,
+        # so turn it into None here: no number is stored as null, never ''.
+        value = super().run_validation(data)
+        return None if value == '' else value
 
     def to_internal_value(self, data):
         value = super().to_internal_value(data).replace(' ', '')
@@ -59,21 +66,25 @@ class RatingSerializer(serializers.ModelSerializer):
                 {"seller_id": "لقد قمت بتقييم هذا البائع من قبل"}
             )
         return attrs
-class UserSerializer(serializers.ModelSerializer):
+class PublicUserSerializer(serializers.ModelSerializer):
+    """
+    A user as anyone (even logged out) may see it: no phone or WhatsApp number.
+    Contact numbers are only returned to their owner (MeSerializer).
+    """
     ratings_given = RatingSerializer(many = True,read_only = True)
     ratings_received = RatingSerializer(many = True,read_only = True)
     class Meta : 
         model = User 
-        fields = ['id', 'username', 'first_name', 'last_name', 'phone_number', 'whatsapp_number', 'date_joined', 'image','ratings_given','ratings_received']
+        fields = ['id', 'username', 'first_name', 'last_name', 'date_joined', 'image','ratings_given','ratings_received']
 
 
-class SellerProfileSerializer(UserSerializer):
+class SellerProfileSerializer(PublicUserSerializer):
     """Public profile page: the usual fields plus the totals shown in the stats."""
     likes_received = serializers.SerializerMethodField()
     products_count = serializers.SerializerMethodField()
 
-    class Meta(UserSerializer.Meta):
-        fields = UserSerializer.Meta.fields + ['likes_received', 'products_count']
+    class Meta(PublicUserSerializer.Meta):
+        fields = PublicUserSerializer.Meta.fields + ['likes_received', 'products_count']
 
     def get_likes_received(self, obj):
         return Like.objects.filter(product__seller=obj).count()
@@ -94,9 +105,22 @@ class RegisterSerializer(serializers.ModelSerializer) :
     def create(self, validated_data):
         return User.objects.create_user(**validated_data)
 
-    def validate_password(self,value):
-        validate_password(value)
-        return value 
+    def validate(self, attrs):
+        # Django's password validators, with the user's data so the similarity check
+        # (password too close to the username / email / name) runs. Arabic messages,
+        # same as ChangePasswordSerializer.
+        candidate = User(
+            username=attrs.get('username', ''),
+            email=attrs.get('email', ''),
+            first_name=attrs.get('first_name', ''),
+            last_name=attrs.get('last_name', ''),
+        )
+        with translation.override('ar'):
+            try:
+                validate_password(attrs['password'], candidate)
+            except DjangoValidationError as error:
+                raise serializers.ValidationError({'password': list(error.messages)})
+        return attrs
 
 class MeSerializer(serializers.ModelSerializer):
     # Total likes received on all of the user's products.
@@ -169,4 +193,15 @@ class ChangePasswordSerializer(serializers.Serializer):
         user = self.context['request'].user
         user.set_password(self.validated_data['new_password'])
         user.save(update_fields=['password'])
+        end_all_sessions(user)
         return user
+
+
+def end_all_sessions(user):
+    """
+    Blacklists every refresh token of the user, so all sessions (other devices included)
+    must log in again once their access token expires (30 min at most).
+    Tokens issued before the blacklist app was installed are not tracked and expire on their own.
+    """
+    for token in OutstandingToken.objects.filter(user=user):
+        BlacklistedToken.objects.get_or_create(token=token)

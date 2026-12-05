@@ -10,14 +10,24 @@ class Product(models.Model):
     is_available = models.BooleanField(default=True)
     created_at = models.DateField(auto_now_add = True)
     seller = models.ForeignKey(User, on_delete=models.CASCADE, related_name='products')
-    category = models.ForeignKey('Category', on_delete=models.CASCADE, null=True, blank=True)
-    city = models.ForeignKey('City', on_delete=models.CASCADE, null=True, blank=True)
+    # PROTECT: a category or city that still has products cannot be deleted
+    # (CASCADE silently deleted the products with it).
+    category = models.ForeignKey('Category', on_delete=models.PROTECT, null=True, blank=True)
+    city = models.ForeignKey('City', on_delete=models.PROTECT, null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            # Also enforced by ProductSerializer.validate_price; this covers the admin and scripts.
+            models.CheckConstraint(condition=models.Q(price__gt=0), name='product_price_positive'),
+        ]
+
     def __str__(self):
         return self.title
     
 class Category(models.Model):
     name = models.CharField(max_length=200)
-    parent_id = models.ForeignKey('self', on_delete=models.CASCADE, null=True, blank=True)
+    # PROTECT: move or delete the subcategories first (CASCADE silently deleted them).
+    parent_id = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True)
     icon = models.CharField(
         max_length=50, blank=True, default='',
         help_text="Bootstrap Icons name without the 'bi-' prefix, e.g. car-front",

@@ -46,7 +46,8 @@ class Command(BaseCommand):
                 moved.update(category=target)
             self.stdout.write(f'{category.name} -> {target.name}: {count} product(s)')
 
-        # Deleting a category cascades to its products: make sure none are left.
+        # Product.category is PROTECT: deleting a category that still has products would
+        # raise ProtectedError. Check first to give a clear message.
         ids = [c.id for c in test_categories]
         if not dry_run and Product.objects.filter(category_id__in=ids).exists():
             raise CommandError('Some products are still in test categories. Nothing deleted.')

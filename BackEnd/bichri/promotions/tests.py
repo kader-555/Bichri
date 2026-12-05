@@ -70,6 +70,14 @@ class PromotionApiTests(PromotionTestBase):
         self.promo(start_date=self.now - timedelta(days=5), end_date=self.now - timedelta(minutes=1))  # ended
         self.assertEqual(self.get_ids(), [current.id])
 
+    def test_inactive_slide_past_its_end_date_hidden(self):
+        shown = self.promo()
+        self.promo(
+            is_active=False,
+            start_date=self.now - timedelta(days=10), end_date=self.now - timedelta(days=1),
+        )
+        self.assertEqual(self.get_ids(), [shown.id])
+
     def test_inactive_slides_hidden(self):
         shown = self.promo()
         self.promo(is_active=False)

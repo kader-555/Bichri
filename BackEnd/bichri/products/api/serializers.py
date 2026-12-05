@@ -1,6 +1,11 @@
 from rest_framework import serializers
 from ..models import Category, City, Product,ProductImage
-from accounts.api.serializers import UserSerializer
+from accounts.api.serializers import PublicUserSerializer
+
+# Product photo rules (the frontend has the same limits).
+PRODUCT_IMAGE_MAX_SIZE = 5 * 1024 * 1024  # 5 MB
+PRODUCT_IMAGE_FORMATS = {'JPEG', 'PNG', 'WEBP'}  # detected by Pillow, not from the file name
+MAX_IMAGES_PER_PRODUCT = 8
 
 
 
@@ -18,6 +23,46 @@ class ProductImageSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProductImage
         exclude = ['product']
+        extra_kwargs = {
+            'image': {'error_messages': {
+                'required': 'اختر صورة.',
+                'invalid': 'الملف المرسل ليس صورة.',
+                'invalid_image': 'الملف المرسل ليس صورة صالحة.',
+                'empty': 'الملف المرسل فارغ.',
+            }},
+        }
+
+    def validate_image(self, value):
+        if value.size > PRODUCT_IMAGE_MAX_SIZE:
+            raise serializers.ValidationError('حجم الصورة يجب ألا يتجاوز 5 ميغابايت.')
+        # Django's ImageField has already opened the file with Pillow.
+        image = getattr(value, 'image', None)
+        if image is None or image.format not in PRODUCT_IMAGE_FORMATS:
+            raise serializers.ValidationError('صيغة الصورة غير مدعومة. استخدم JPG أو PNG أو WEBP.')
+        return value
+
+class ProductSellerSerializer(PublicUserSerializer):
+    """
+    The seller inside a product. Lighter than the public profile: no ratings_given (the
+    frontend never reads it there), plus the average and count so a client does not
+    have to compute them. ratings_received stays: the frontend still uses it.
+    Uses the prefetched ratings (see products.api.views.product_queryset): no extra query.
+    """
+    ratings_average = serializers.SerializerMethodField()
+    ratings_count = serializers.SerializerMethodField()
+
+    class Meta(PublicUserSerializer.Meta):
+        fields = [f for f in PublicUserSerializer.Meta.fields if f != 'ratings_given'] + [
+            'ratings_average', 'ratings_count',
+        ]
+
+    def get_ratings_count(self, obj):
+        return len(obj.ratings_received.all())
+
+    def get_ratings_average(self, obj):
+        scores = [rating.score for rating in obj.ratings_received.all()]
+        return round(sum(scores) / len(scores), 2) if scores else None
+
 
 class ProductImagePositionSerializer(serializers.ModelSerializer):
     """PATCH /products/images/<id>/: only the position can change."""
@@ -27,7 +72,7 @@ class ProductImagePositionSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'image']
 
 class ProductSerializer(serializers.ModelSerializer):
-    seller = UserSerializer(read_only=True)
+    seller = ProductSellerSerializer(read_only=True)
     category = CategorySerializer(read_only=True)
     city = CitySerializer(read_only=True)
     images = ProductImageSerializer(many=True, read_only=True)

@@ -13,6 +13,8 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 from pathlib import Path
 import os
 
+from django.core.exceptions import ImproperlyConfigured
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -20,21 +22,39 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", 'django-insecure-dha3u@bj##%2f4w%b#&-egto@q#i4q^twc0t9d%dyrp9y*cu6f')
+def env_list(name, default):
+    """Comma-separated environment variable -> list (empty items dropped)."""
+    value = os.environ.get(name)
+    if value is None:
+        return list(default)
+    return [item.strip() for item in value.split(',') if item.strip()]
+
+
+# Configuration comes from environment variables (see BackEnd/README.md).
+# Local development: set DJANGO_DEBUG=1.
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
+DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
+
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured("Set the DJANGO_SECRET_KEY environment variable (required when DEBUG is off).")
+    # Development only. Fixed (not random) so tokens survive the dev server's auto-reload.
+    SECRET_KEY = "django-insecure-local-development-only-never-use-in-production"
 
 # ---------------------------------------------------------------
-# PC_LAN_IP: your PC's address on the current Wi-Fi/LAN.
-# Change it when you move to another network (Windows: `ipconfig` -> "IPv4 Address").
-# Also add the same IP to "allowedHosts" (2 places) in the frontend angular.json.
+# Optional, development only: your PC's address on the current Wi-Fi/LAN, so a phone
+# can reach the API. Set DJANGO_PC_LAN_IP (Windows: `ipconfig` -> "IPv4 Address") and
+# add the same IP to "allowedHosts" (2 places) in the frontend angular.json.
 # Run the backend with: python manage.py runserver 0.0.0.0:8000
 # ---------------------------------------------------------------
-PC_LAN_IP = "10.10.60.209"
+PC_LAN_IP = os.environ.get("DJANGO_PC_LAN_IP", "").strip() if DEBUG else ""
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", PC_LAN_IP, "bichriproject.pythonanywhere.com"]
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", ["localhost", "127.0.0.1"])
+if PC_LAN_IP:
+    ALLOWED_HOSTS.append(PC_LAN_IP)
 
 
 # Application definition
@@ -52,6 +72,8 @@ INSTALLED_APPS = [
     'promotions',
     "corsheaders",
     "rest_framework_simplejwt",
+    # Lets us revoke refresh tokens (all sessions are ended after a password change).
+    "rest_framework_simplejwt.token_blacklist",
     "django_filters",
 ]
 
@@ -157,12 +179,9 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 AUTH_USER_MODEL = 'accounts.User'
 
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:4200",
-    "http://127.0.0.1:4200",
-    f"http://{PC_LAN_IP}:4200",
-    "https://bichri-app.netlify.app",
-]
+CORS_ALLOWED_ORIGINS = env_list("DJANGO_CORS_ORIGINS", ["http://localhost:4200", "http://127.0.0.1:4200"])
+if PC_LAN_IP:
+    CORS_ALLOWED_ORIGINS.append(f"http://{PC_LAN_IP}:4200")
 
 
 # Authentication
@@ -173,9 +192,22 @@ REST_FRAMEWORK = {
         'rest_framework_simplejwt.authentication.JWTAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ],
+    # Only views that set throttle_scope are limited (login, see accounts/api/views.py).
+    'DEFAULT_THROTTLE_RATES': {
+        'login': os.environ.get('DJANGO_LOGIN_RATE', '10/min'),
+    },
+    # Behind PythonAnywhere's proxy the client IP is in X-Forwarded-For.
+    # Without this every client shares the proxy's IP (and one login limit).
+    # TODO: verify on PythonAnywhere that the throttle keys on the real client IP.
+    'NUM_PROXIES': int(os.environ.get('DJANGO_NUM_PROXIES', '1')),
 }
 
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    # Rotation stays off: the frontend keeps the first refresh token and ignores a new one.
+    # With rotation + blacklist it would be rejected after the first refresh.
+    # Turn on only after the frontend stores the "refresh" returned by /accounts/token/refresh/.
+    'ROTATE_REFRESH_TOKENS': False,
+    'BLACKLIST_AFTER_ROTATION': False,
 }
